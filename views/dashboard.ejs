@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Faris - WhatsApp Dashboard</title>
+  <link rel="stylesheet" href="/css/whatsapp.css">
+</head>
+<body class="wa-body">
+  <!-- WhatsApp-like Header -->
+  <header class="wa-header">
+    <div class="wa-header-content">
+      <div class="wa-profile">
+        <div class="wa-avatar-header">
+          <span><%= user.name.charAt(0).toUpperCase() %></span>
+        </div>
+        <div class="wa-user-info">
+          <div class="wa-user-name"><%= user.name %></div>
+          <div class="wa-status-text">
+            <% if (waConnected) { %>
+              <span class="status-online">● Online</span>
+            <% } else { %>
+              <span class="status-offline">○ Offline</span>
+            <% } %>
+          </div>
+        </div>
+      </div>
+      <div class="wa-header-actions">
+        <% if (!waConnected) { %>
+          <a href="/whatsapp" class="wa-btn-connect">📱 Connect WhatsApp</a>
+        <% } else { %>
+          <button onclick="disconnectWhatsApp()" class="wa-btn-disconnect">Disconnect</button>
+        <% } %>
+        <a href="/auth/logout" class="wa-btn-logout">Logout</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- WhatsApp-like Layout -->
+  <div class="wa-container">
+    <!-- Navigation Sidebar -->
+    <div class="wa-nav-sidebar" id="navSidebar">
+      <button class="nav-toggle-btn" onclick="toggleNavSidebar()">☰</button>
+      <div class="nav-menu">
+        <div class="nav-item active" onclick="showSection('chats')">
+          <span class="nav-icon">💬</span>
+          <span class="nav-text">Chats</span>
+        </div>
+        <div class="nav-item" onclick="showSection('api-integration')">
+          <span class="nav-icon">🔗</span>
+          <span class="nav-text">API Integration</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar / Chat List -->
+    <div class="wa-sidebar" id="chatsSection">
+      <div class="wa-sidebar-header">
+        <h2>Chats</h2>
+        <div id="chatUpdateIndicator" class="wa-update-indicator">●</div>
+      </div>
+
+      <div class="wa-search-box">
+        <input type="text" id="searchChat" placeholder="Search or start new chat" onkeyup="filterChats()">
+      </div>
+
+      <div id="chatListContainer" class="wa-chat-list">
+        <% if (chats && chats.length > 0) { %>
+          <% chats.forEach(chat => { %>
+            <div class="wa-chat-item" onclick="selectChat('<%= chat.chat_id %>')">
+              <div class="wa-avatar">
+                <span><%= chat.sender.charAt(0).toUpperCase() %></span>
+              </div>
+              <div class="wa-chat-content">
+                <div class="wa-chat-top">
+                  <div class="wa-chat-name"><%= chat.sender %></div>
+                  <div class="wa-chat-time"><%= formatTime(chat.last_timestamp) %></div>
+                </div>
+                <div class="wa-chat-bottom">
+                  <div class="wa-chat-preview"><%= chat.message %></div>
+                  <% if (chat.unread_count && chat.unread_count > 0) { %>
+                    <div class="wa-unread-badge"><%= chat.unread_count %></div>
+                  <% } %>
+                </div>
+              </div>
+            </div>
+          <% }) %>
+        <% } else { %>
+          <div class="wa-empty-state">
+            <div class="wa-empty-icon">💬</div>
+            <p>No chats yet</p>
+            <% if (!waConnected) { %>
+              <p class="wa-empty-hint">Connect your WhatsApp to start receiving messages</p>
+              <a href="/whatsapp" class="btn-primary">Connect Now</a>
+            <% } else { %>
+              <p class="wa-empty-hint">Send a message to your WhatsApp number to see it here</p>
+            <% } %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- API Integration Section -->
+    <div class="wa-sidebar" id="apiIntegrationSection" style="display: none;">
+      <div class="wa-sidebar-header">
+        <h2>API Integration</h2>
+      </div>
+
+      <div class="api-integration-content">
+        <div class="api-section">
+          <h3>Webhook Configuration</h3>
+          <p class="api-description">Configure webhook URL to forward incoming messages to n8n or other services</p>
+          
+          <div class="form-group">
+            <label for="webhookUrl">Webhook URL</label>
+            <input 
+              type="text" 
+              id="webhookUrl" 
+              class="form-input" 
+              placeholder="https://n8n-rqx8nprqay72.emas.sumopod.my.id/webhook-test/whatsapp"
+            >
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="webhookEnabled">
+              <span>Enable Webhook</span>
+            </label>
+          </div>
+
+          <button onclick="saveWebhookSettings()" class="btn-primary">Save Settings</button>
+          
+          <div id="webhookStatus" class="status-message"></div>
+        </div>
+
+        <div class="api-section">
+          <h3>📥 Incoming Messages (to n8n)</h3>
+          <p class="api-info">
+            When webhook is enabled, every incoming WhatsApp message will be sent to your webhook URL via POST request with the following payload:
+          </p>
+          <pre class="code-block">{
+  "chatId": "6281234567890@s.whatsapp.net",
+  "sender": "Contact Name",
+  "message": "Message content",
+  "timestamp": 1234567890
+}</pre>
+        </div>
+
+        <div class="api-section">
+          <h3>📤 Send Reply (from n8n)</h3>
+          <p class="api-info">
+            To send WhatsApp messages from n8n, make a POST request to this endpoint:
+          </p>
+          <pre class="code-block">POST http://localhost:3000/api/webhook/send
+
+Headers:
+Content-Type: application/json
+
+Body:
+{
+  "userId": 1,
+  "chatId": "6281234567890@s.whatsapp.net",
+  "message": "Your reply message"
+}</pre>
+          <p class="api-info" style="margin-top: 1rem;">
+            <strong>Note:</strong> Use the same <code>chatId</code> from incoming webhook to reply to that chat.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Chat Area -->
+    <div class="wa-main">
+      <!-- Welcome Screen -->
+      <div id="welcomeScreen" class="wa-welcome">
+        <div class="wa-welcome-content">
+          <div class="wa-welcome-icon">💬</div>
+          <h1>Faris WhatsApp Dashboard</h1>
+          <p>Select a chat to view messages</p>
+          <div class="wa-welcome-status">
+            <% if (waConnected && phoneNumber) { %>
+              <div class="status-badge connected">🟢 Connected</div>
+              <p style="margin-top: 0.5rem;">Phone: <%= phoneNumber %></p>
+            <% } else { %>
+              <div class="status-badge disconnected">🔴 Not Connected</div>
+              <p style="margin-top: 0.5rem;">Connect your WhatsApp to start</p>
+            <% } %>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat Detail Screen -->
+      <div id="chatDetailScreen" class="wa-chat-detail" style="display: none;">
+        <!-- Chat Header -->
+        <div class="wa-chat-header">
+          <button class="wa-back-btn" onclick="closeChat()">←</button>
+          <div class="wa-avatar-small">
+            <span id="chatAvatarHeader">S</span>
+          </div>
+          <div class="wa-chat-header-info">
+            <div class="wa-chat-header-name" id="chatNameHeader">Select a chat</div>
+            <div class="wa-chat-header-status" id="chatStatusHeader">Click to view contact info</div>
+          </div>
+        </div>
+
+        <!-- Messages Container -->
+        <div class="wa-messages-container" id="messagesContainer">
+          <!-- Messages will be loaded here -->
+        </div>
+
+        <!-- Message Input -->
+        <div class="wa-message-input">
+          <input type="text" id="messageInput" placeholder="Type a message" onkeypress="handleMessageKeyPress(event)">
+          <button onclick="sendMessage()">➤</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%
+    function formatTime(timestamp) {
+      if (!timestamp) return '';
+      const date = new Date(parseInt(timestamp) * 1000);
+      const now = new Date();
+      const isToday = date.toDateString() === now.toDateString();
+      
+      if (isToday) {
+        return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      } else {
+        return date.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: '2-digit' });
+      }
+    }
+  %>
+
+  <script>
+    let chatUpdateInterval = null;
+    let lastChatCount = <%= chats ? chats.length : 0 %>;
+    let selectedChatId = null;
+    let readChats = new Set(); // Track chats yang sudah dibaca
+
+    // Format timestamp
+    function formatTime(timestamp) {
+      if (!timestamp) return '';
+      const date = new Date(parseInt(timestamp) * 1000);
+      const now = new Date();
+      const isToday = date.toDateString() === now.toDateString();
+      
+      if (isToday) {
+        return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      } else {
+        return date.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit' });
+      }
+    }
+
+    // Update chat list
+    async function updateChatList() {
+      try {
+        const res = await fetch('/api/chats');
+        const data = await res.json();
+        
+        if (data.success && data.chats) {
+          const container = document.getElementById('chatListContainer');
+          const indicator = document.getElementById('chatUpdateIndicator');
+          
+          // Flash indicator when updating
+          indicator.style.color = '#25d366';
+          setTimeout(() => {
+            indicator.style.color = '#667781';
+          }, 300);
+          
+          if (data.chats.length > 0) {
+            // Build WhatsApp-like chat list
+            let html = '';
+            data.chats.forEach(chat => {
+              const isActive = selectedChatId === chat.chat_id ? 'active' : '';
+              const unreadCount = chat.unread_count || 0;
+              
+              html += `
+                <div class="wa-chat-item ${isActive}" onclick="selectChat('${escapeHtml(chat.chat_id)}')">
+                  <div class="wa-avatar">
+                    <span>${escapeHtml(chat.sender.charAt(0).toUpperCase())}</span>
+                  </div>
+                  <div class="wa-chat-content">
+                    <div class="wa-chat-top">
+                      <div class="wa-chat-name">${escapeHtml(chat.sender)}</div>
+                      <div class="wa-chat-time">${formatTime(chat.last_timestamp)}</div>
+                    </div>
+                    <div class="wa-chat-bottom">
+                      <div class="wa-chat-preview">${escapeHtml(chat.message)}</div>
+                      ${unreadCount > 0 ? `<div class="wa-unread-badge">${unreadCount}</div>` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            });
+            
+            if (data.chats.length !== lastChatCount) {
+              lastChatCount = data.chats.length;
+              if (data.chats.length > lastChatCount) {
+                console.log('📩 New message received!');
+              }
+            }
+            
+            container.innerHTML = html;
+          } else {
+            container.innerHTML = `
+              <div class="wa-empty-state">
+                <div class="wa-empty-icon">💬</div>
+                <p>No chats yet</p>
+                <p class="wa-empty-hint">Send a message to start chatting</p>
+              </div>
+            `;
+          }
+        }
+      } catch (error) {
+        console.error('Error updating chat list:', error);
+      }
+    }
+
+    // Update WhatsApp status
+    async function updateWaStatus() {
+      try {
+        const res = await fetch('/api/wa-status');
+        const data = await res.json();
+        
+        if (data.success) {
+          const statusBadge = document.querySelector('.status-badge');
+          const phoneInfo = document.querySelector('.status-info p');
+          
+          if (statusBadge) {
+            if (data.connected) {
+              statusBadge.className = 'status-badge connected';
+              statusBadge.textContent = '🟢 Connected';
+              
+              if (phoneInfo && data.phoneNumber) {
+                phoneInfo.textContent = 'Nomor: ' + data.phoneNumber;
+              }
+            } else {
+              statusBadge.className = 'status-badge disconnected';
+              statusBadge.textContent = '🔴 Disconnected';
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error updating WA status:', error);
+      }
+    }
+
+    // Escape HTML to prevent XSS
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text || '';
+      return div.innerHTML;
+    }
+
+    // Reconnect WhatsApp
+    async function reconnectWhatsApp() {
+      try {
+        const btn = event.target;
+        btn.disabled = true;
+        btn.textContent = 'Connecting...';
+        
+        const res = await fetch('/whatsapp/reconnect', { method: 'POST' });
+        const data = await res.json();
+        
+        if (data.success) {
+          setTimeout(() => location.reload(), 2000);
+        } else {
+          alert(data.error || 'Gagal reconnect');
+          btn.disabled = false;
+          btn.textContent = 'Reconnect';
+        }
+      } catch (error) {
+        alert('Gagal reconnect');
+        event.target.disabled = false;
+        event.target.textContent = 'Reconnect';
+      }
+    }
+
+    // Disconnect WhatsApp
+    async function disconnectWhatsApp() {
+      if (!confirm('Yakin ingin disconnect WhatsApp?')) return;
+      
+      try {
+        const res = await fetch('/whatsapp/disconnect', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          location.reload();
+        }
+      } catch (error) {
+        alert('Gagal disconnect');
+      }
+    }
+
+    // Select chat and show messages
+    async function selectChat(chatId) {
+      selectedChatId = chatId;
+      
+      try {
+        // Fetch messages for this chat
+        const res = await fetch(`/api/chats/${encodeURIComponent(chatId)}/messages`);
+        const data = await res.json();
+        
+        if (data.success && data.chatInfo) {
+          // Hide welcome screen, show chat detail
+          document.getElementById('welcomeScreen').style.display = 'none';
+          document.getElementById('chatDetailScreen').style.display = 'flex';
+          
+          // Update chat header
+          const senderName = data.chatInfo.sender || 'Unknown';
+          document.getElementById('chatAvatarHeader').textContent = senderName.charAt(0).toUpperCase();
+          document.getElementById('chatNameHeader').textContent = senderName;
+          document.getElementById('chatStatusHeader').textContent = `${data.messages.length} messages`;
+          
+          // Render messages
+          renderMessages(data.messages);
+          
+          // Mark chat as read in database
+          await fetch(`/api/chats/${encodeURIComponent(chatId)}/mark-read`, { method: 'POST' });
+          
+          // Update chat list to remove badge
+          updateChatList();
+        }
+      } catch (error) {
+        console.error('Error loading chat:', error);
+        alert('Failed to load messages');
+      }
+    }
+
+    // Close chat and return to welcome screen
+    function closeChat() {
+      selectedChatId = null;
+      document.getElementById('chatDetailScreen').style.display = 'none';
+      document.getElementById('welcomeScreen').style.display = 'flex';
+      updateChatList();
+    }
+
+    // Render messages in chat container
+    function renderMessages(messages) {
+      const container = document.getElementById('messagesContainer');
+      
+      if (!messages || messages.length === 0) {
+        container.innerHTML = '<div class="wa-empty-state"><p>No messages yet</p></div>';
+        return;
+      }
+      
+      let html = '';
+      messages.forEach(msg => {
+        const fromMe = msg.sender === 'Me'; // Check if message is from user
+        const msgClass = fromMe ? 'from-me' : 'from-them';
+        const time = formatTime(msg.timestamp);
+        
+        html += `
+          <div class="wa-message ${msgClass}">
+            <div class="wa-message-content">
+              <div class="wa-message-text">${escapeHtml(msg.message)}</div>
+              <div class="wa-message-time">${time}</div>
+            </div>
+          </div>
+        `;
+      });
+      
+      container.innerHTML = html;
+      
+      // Scroll to bottom
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // Filter chats by search input
+    function filterChats() {
+      const searchValue = document.getElementById('searchChat').value.toLowerCase();
+      const chatItems = document.querySelectorAll('.wa-chat-item');
+      
+      chatItems.forEach(item => {
+        const chatName = item.querySelector('.wa-chat-name').textContent.toLowerCase();
+        const chatPreview = item.querySelector('.wa-chat-preview').textContent.toLowerCase();
+        
+        if (chatName.includes(searchValue) || chatPreview.includes(searchValue)) {
+          item.style.display = 'flex';
+        } else {
+          item.style.display = 'none';
+        }
+      });
+    }
+
+    // Send message
+    async function sendMessage() {
+      const input = document.getElementById('messageInput');
+      const message = input.value.trim();
+      
+      if (!message || !selectedChatId) return;
+      
+      try {
+        // Disable input while sending
+        input.disabled = true;
+        
+        const res = await fetch('/api/send-message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chatId: selectedChatId, message })
+        });
+        
+        const data = await res.json();
+        
+        if (data.success) {
+          // Clear input
+          input.value = '';
+          
+          // Reload messages
+          const messagesRes = await fetch(`/api/chats/${encodeURIComponent(selectedChatId)}/messages`);
+          const messagesData = await messagesRes.json();
+          
+          if (messagesData.success) {
+            renderMessages(messagesData.messages);
+          }
+          
+          // Update chat list
+          updateChatList();
+        } else {
+          alert('Failed to send: ' + (data.error || 'Unknown error'));
+        }
+      } catch (error) {
+        console.error('Error sending message:', error);
+        alert('Failed to send message');
+      } finally {
+        input.disabled = false;
+        input.focus();
+      }
+    }
+
+    // Handle Enter key press in message input
+    function handleMessageKeyPress(event) {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+      }
+    }
+
+    // Toggle navigation sidebar
+    function toggleNavSidebar() {
+      const sidebar = document.getElementById('navSidebar');
+      sidebar.classList.toggle('expanded');
+    }
+
+    // Show section (chats or api-integration)
+    function showSection(sectionName) {
+      // Hide all sections
+      document.getElementById('chatsSection').style.display = 'none';
+      document.getElementById('apiIntegrationSection').style.display = 'none';
+      
+      // Show selected section
+      if (sectionName === 'chats') {
+        document.getElementById('chatsSection').style.display = 'flex';
+      } else if (sectionName === 'api-integration') {
+        document.getElementById('apiIntegrationSection').style.display = 'flex';
+        loadWebhookSettings();
+      }
+      
+      // Update active nav item
+      const navItems = document.querySelectorAll('.nav-item');
+      navItems.forEach(item => item.classList.remove('active'));
+      event.target.closest('.nav-item').classList.add('active');
+    }
+
+    // Load webhook settings
+    async function loadWebhookSettings() {
+      try {
+        const res = await fetch('/api/webhook-settings');
+        const data = await res.json();
+        
+        if (data.success && data.settings) {
+          document.getElementById('webhookUrl').value = data.settings.webhook_url || '';
+          document.getElementById('webhookEnabled').checked = data.settings.is_enabled || false;
+        }
+      } catch (error) {
+        console.error('Error loading webhook settings:', error);
+      }
+    }
+
+    // Save webhook settings
+    async function saveWebhookSettings() {
+      const webhookUrl = document.getElementById('webhookUrl').value.trim();
+      const isEnabled = document.getElementById('webhookEnabled').checked;
+      
+      try {
+        const res = await fetch('/api/webhook-settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ webhookUrl, isEnabled })
+        });
+        
+        const data = await res.json();
+        const statusEl = document.getElementById('webhookStatus');
+        
+        if (data.success) {
+          statusEl.textContent = '✅ Settings saved successfully';
+          statusEl.className = 'status-message success';
+          
+          setTimeout(() => {
+            statusEl.style.display = 'none';
+          }, 3000);
+        } else {
+          statusEl.textContent = '❌ Failed to save settings';
+          statusEl.className = 'status-message error';
+        }
+      } catch (error) {
+        console.error('Error saving webhook settings:', error);
+        const statusEl = document.getElementById('webhookStatus');
+        statusEl.textContent = '❌ Error: ' + error.message;
+        statusEl.className = 'status-message error';
+      }
+    }
+
+    // Start auto-update when page loads
+    window.addEventListener('DOMContentLoaded', () => {
+      // Update every 3 seconds
+      chatUpdateInterval = setInterval(() => {
+        updateChatList();
+        updateWaStatus();
+      }, 3000);
+      
+      // Initial update after 1 second
+      setTimeout(() => {
+        updateChatList();
+        updateWaStatus();
+      }, 1000);
+    });
+
+    // Stop polling when page unloads
+    window.addEventListener('beforeunload', () => {
+      if (chatUpdateInterval) {
+        clearInterval(chatUpdateInterval);
+      }
+    });
+  </script>
+</body>
+</html>

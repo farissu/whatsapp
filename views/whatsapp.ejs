@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp QR - Faris</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand">Faris</div>
+    <div class="nav-menu">
+      <span class="nav-user"><%= user.name %></span>
+      <a href="/auth/logout" class="btn-logout">Logout</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="dashboard-header">
+      <a href="/dashboard" class="btn-back">← Kembali</a>
+      <h1>Scan QR WhatsApp</h1>
+    </div>
+
+    <div class="card qr-card">
+      <div id="qrStatus" class="status-info">
+        <div class="status-badge disconnected">🔴 Belum Terhubung</div>
+      </div>
+
+      <div id="qrContainer" class="qr-container">
+        <div class="loading">Memuat QR code...</div>
+      </div>
+
+      <div class="instructions">
+        <h3>Cara Scan:</h3>
+        <ol>
+          <li>Buka WhatsApp di HP kamu</li>
+          <li>Tap Menu (⋮) atau Settings</li>
+          <li>Pilih "Linked Devices"</li>
+          <li>Tap "Link a Device"</li>
+          <li>Scan QR code di atas</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/main.js"></script>
+  <script>
+    let pollingInterval = null;
+
+    async function loadQRCode() {
+      try {
+        const res = await fetch('/whatsapp/qr');
+        const data = await res.json();
+
+        if (data.connected) {
+          document.getElementById('qrStatus').innerHTML = 
+            '<div class="status-badge connected">🟢 Terhubung</div>';
+          document.getElementById('qrContainer').innerHTML = 
+            '<p class="success-message">✅ WhatsApp sudah terhubung!</p>';
+          
+          if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+          }
+
+          // Redirect to dashboard after 2 seconds
+          setTimeout(() => {
+            window.location.href = '/dashboard';
+          }, 2000);
+        } else if (data.qr) {
+          document.getElementById('qrContainer').innerHTML = 
+            `<img src="${data.qr}" alt="QR Code" style="max-width: 300px;">`;
+          
+          // Start polling status
+          if (!pollingInterval) {
+            pollingInterval = setInterval(checkStatus, 3000);
+          }
+        } else {
+          document.getElementById('qrContainer').innerHTML = 
+            '<div class="loading">Generating QR code...</div>';
+          
+          // Retry after 2 seconds
+          setTimeout(loadQRCode, 2000);
+        }
+      } catch (error) {
+        console.error('Error loading QR:', error);
+        document.getElementById('qrContainer').innerHTML = 
+          '<p class="error-message">❌ Gagal memuat QR code. <button onclick="loadQRCode()" class="btn-primary">Coba Lagi</button></p>';
+      }
+    }
+
+    async function checkStatus() {
+      try {
+        const res = await fetch('/whatsapp/status');
+        const data = await res.json();
+
+        if (data.connected) {
+          document.getElementById('qrStatus').innerHTML = 
+            '<div class="status-badge connected">🟢 Terhubung</div>' +
+            (data.phoneNumber ? `<p>Nomor: ${data.phoneNumber}</p>` : '');
+          document.getElementById('qrContainer').innerHTML = 
+            '<p class="success-message">✅ WhatsApp berhasil terhubung!</p>';
+          
+          if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+          }
+
+          // Redirect to dashboard
+          setTimeout(() => {
+            window.location.href = '/dashboard';
+          }, 2000);
+        }
+      } catch (error) {
+        console.error('Error checking status:', error);
+      }
+    }
+
+    // Start when page loads
+    <% if (!connected) { %>
+      window.addEventListener('DOMContentLoaded', () => {
+        loadQRCode();
+      });
+    <% } else { %>
+      document.getElementById('qrStatus').innerHTML = 
+        '<div class="status-badge connected">🟢 Sudah Terhubung</div>';
+      document.getElementById('qrContainer').innerHTML = 
+        '<p class="success-message">✅ WhatsApp sudah terhubung!</p>';
+    <% } %>
+
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+      if (pollingInterval) {
+        clearInterval(pollingInterval);
+      }
+    });
+  </script>
+</body>
+</html>
